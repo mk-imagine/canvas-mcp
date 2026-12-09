@@ -8,7 +8,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { server as mswServer } from '../../setup/msw-server.js'
-import { CanvasClient, ConfigManager, SecureStore, SidecarManager, RosterStore } from '@canvas-mcp/core'
+import { CanvasClient, ConfigManager, SecureStore, RosterStore } from '@canvas-mcp/core'
 import { registerAttendanceTools } from '../../../src/tools/attendance.js'
 
 const CANVAS_URL = 'https://canvas.example.com'
@@ -133,8 +133,7 @@ async function makeTestClient(configPath: string, store?: SecureStore) {
   const configManager = new ConfigManager(configPath)
   const canvasClient = new CanvasClient({ instanceUrl: CANVAS_URL, apiToken: 'tok' })
   const mcpServer = new McpServer({ name: 'test', version: '0.0.1' })
-  const sidecarManager = new SidecarManager('', false)
-  registerAttendanceTools(mcpServer, canvasClient, configManager, secureStore, sidecarManager, mockRosterStore)
+  registerAttendanceTools(mcpServer, canvasClient, configManager, secureStore, mockRosterStore)
 
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
   const mcpClient = new Client({ name: 'test-client', version: '0.0.1' })

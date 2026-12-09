@@ -29,7 +29,7 @@ consolidating all persistent per-student state into one file.
 | 3 | Global vs. course-scoped roster | **Global** — single `roster.json`; `courseIds` array handles multi-course |
 | 4 | File location | **`~/.config/mcp/canvas-mcp/roster.json`** — consistent with `zoom-name-map.json` and `config.json`; persistent, not reconstructable → config not cache |
 | 5 | Token assignment strategy | **Stable by roster insertion order** — `SecureStore` gains a `preload(students[])` method called at startup before any tool handles requests |
-| 6 | ROADMAP §3.1 interaction | **Coexist, do not defer** — roster and socket-based PII server address different concerns; build now |
+| 6 | ROADMAP §3.1 interaction | **Coexist, do not defer** — roster and socket-based PII server address different concerns; build now. (§3.1 was later resolved by removing the session file instead.) |
 | 7 | courseId reconciliation | **canvas-mcp reconciles removals** on every `set_active_course` bootstrap: students no longer enrolled have the course's ID removed from `courseIds`; records with empty `courseIds` are retained (orphaned) until a future cleanup pass |
 | 8 | Roster cleanup | **Deferred** — retention/purge of orphaned records is a future feature |
 | 9 | Zoom name map | **Absorbed** — `zoom-name-map.json` is eliminated; Zoom display name aliases move to `zoomAliases[]` on each student record (see schema). Migration: import existing map on first boot, then delete the file. |
@@ -156,28 +156,15 @@ the same person across restarts and across both MCPs.
 
 ---
 
-## Sidecar relationship
+## Runtime token map
 
-The `pii_session.json` sidecar remains unchanged: ephemeral, per-session, purged on exit.
-The roster is not a replacement. The sidecar continues to hold the runtime token↔name
-mapping for the current session; the roster is the persistent, cross-session, cross-MCP
-source of truth.
-
----
-
-## ROADMAP §3.1 note
-
-ROADMAP §3.1 plans a Unix domain socket PII server (no plaintext PII on disk). That work
-affects the sidecar, not the roster. If §3.1 is implemented, the roster's encrypted blob
-becomes the only persistent PII store. The `0600` permissions, atomic write pattern, and
-SSH-agent-derived key are already consistent with that future state.
+The runtime token↔name mapping for the current session lives only in `SecureStore`
+memory. The roster is the persistent, cross-session, cross-MCP source of truth and the
+only persistent PII store.
 
 ---
 
 ## Non-goals
 
-- Does not change the sidecar format or gemini-cli hook implementation.
 - Does not add a `sync_roster` MCP tool — roster management stays in CLI commands.
-- email-mcp's `clients/gemini/` hooks reuse the same `after_model` unblinding pattern,
-  reading from `pii_session.json`.
 - Roster cleanup/retention policy is deferred.

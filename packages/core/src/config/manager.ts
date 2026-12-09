@@ -3,10 +3,6 @@ import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { type CanvasTeacherConfig, type DeepPartial, DEFAULT_CONFIG } from './schema.js'
 
-function expandHome(p: string): string {
-  return p.startsWith('~/') ? join(homedir(), p.slice(2)) : p
-}
-
 export class ConfigError extends Error {
   constructor(message: string) {
     super(message)
@@ -61,9 +57,6 @@ export class ConfigManager {
     }
 
     const config = deepMerge(DEFAULT_CONFIG, raw)
-
-    // Expand ~ in sidecarPath
-    config.privacy.sidecarPath = expandHome(config.privacy.sidecarPath)
 
     if (needsMigration) {
       // Write the migrated privacy block to disk so future reads don't re-run migration

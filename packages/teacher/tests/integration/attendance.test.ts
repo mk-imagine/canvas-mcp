@@ -10,7 +10,6 @@ import {
   CanvasClient,
   ConfigManager,
   SecureStore,
-  SidecarManager,
   fetchStudentEnrollments,
 } from '@canvas-mcp/core'
 import { registerAttendanceTools } from '../../src/tools/attendance.js'
@@ -125,11 +124,10 @@ async function makeAttendanceClient(configPath: string, store?: SecureStore) {
   const secureStore = store ?? new SecureStore()
   const configManager = new ConfigManager(configPath)
   const config = configManager.read()
-  const sidecarManager = new SidecarManager(config.privacy.sidecarPath, config.privacy.blindingEnabled)
   const canvasClient = new CanvasClient({ instanceUrl, apiToken })
   const mcpServer = new McpServer({ name: 'test', version: '0.0.1' })
-  registerAttendanceTools(mcpServer, canvasClient, configManager, secureStore, sidecarManager)
-  registerReportingTools(mcpServer, canvasClient, configManager, secureStore, sidecarManager)
+  registerAttendanceTools(mcpServer, canvasClient, configManager, secureStore)
+  registerReportingTools(mcpServer, canvasClient, configManager, secureStore)
 
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
   const mcpClient = new Client({ name: 'int-test-client', version: '0.0.1' })

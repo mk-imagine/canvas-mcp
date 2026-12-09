@@ -8,7 +8,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { server as mswServer } from '../../setup/msw-server.js'
-import { CanvasClient, ConfigManager, SecureStore, SidecarManager } from '@canvas-mcp/core'
+import { CanvasClient, ConfigManager, SecureStore } from '@canvas-mcp/core'
 import { registerReportingTools } from '../../../src/tools/reporting.js'
 
 const CANVAS_URL = 'https://canvas.example.com'
@@ -102,8 +102,7 @@ async function makeTestClient(configPath: string, store?: SecureStore) {
   const configManager = new ConfigManager(configPath)
   const canvasClient = new CanvasClient({ instanceUrl: CANVAS_URL, apiToken: 'tok' })
   const mcpServer = new McpServer({ name: 'test', version: '0.0.1' })
-  const sidecarManager = new SidecarManager('', false)
-  registerReportingTools(mcpServer, canvasClient, configManager, secureStore, sidecarManager)
+  registerReportingTools(mcpServer, canvasClient, configManager, secureStore)
 
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
   const mcpClient = new Client({ name: 'test-client', version: '0.0.1' })
@@ -889,11 +888,10 @@ describe('get_module_summary — module_name', () => {
 //   - Only ONE content block is returned (blinded JSON, no audience annotations)
 //   - The block contains only [STUDENT_NNN] tokens, no real PII
 //
-// Audience annotations are intentionally omitted: MCP clients like Gemini CLI
-// do not implement audience filtering and either ignore or drop annotated
-// content blocks, causing the model to loop because it never sees the tool
-// result. Clients wanting real names should use an after_model hook or call
-// student_pii(action='resolve').
+// Audience annotations are intentionally omitted: some MCP clients do not
+// implement audience filtering and either ignore or drop annotated content
+// blocks, causing the model to loop because it never sees the tool result.
+// Users who need a real name can call student_pii(action='resolve').
 
 describe('FERPA blinding — MCP protocol compliance', () => {
   beforeEach(() => {

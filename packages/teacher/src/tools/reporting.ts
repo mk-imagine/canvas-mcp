@@ -15,7 +15,6 @@ import {
   fetchAssignment,
   fetchAssignmentGroups,
   SecureStore,
-  SidecarManager,
 } from '@canvas-mcp/core'
 
 function resolveCourseId(config: CanvasTeacherConfig, override?: number): number {
@@ -39,29 +38,18 @@ function toJson(value: unknown) {
  *
  * Returns plain text JSON with tokens only (no real names, no audience
  * annotations). The MCP `audience` annotation is intentionally omitted:
- * clients like Gemini CLI do not implement audience filtering and either
- * ignore or drop annotated content blocks, causing the model to loop
- * because it never sees the tool result.
+ * some MCP clients do not implement audience filtering and either ignore
+ * or drop annotated content blocks, causing the model to loop because it
+ * never sees the tool result.
  *
- * Clients that want real names should configure an after_model hook to replace
- * tokens in the model's text response, or call student_pii(action='resolve').
- *
- * The sidecar sync notification is written to stderr so it appears in the
- * client's debug/log output without polluting the MCP content stream.
+ * Users who need a real name can call student_pii(action='resolve').
  */
-function blindedResponse(blindedData: unknown, store: SecureStore, sidecarManager?: SidecarManager) {
-  const blindedJson = JSON.stringify(blindedData, null, 2)
-  if (sidecarManager?.sync(store)) {
-    const n = store.listTokens().length
-    process.stderr.write(
-      `[canvas-mcp] PII sidecar updated — ${n} student${n === 1 ? '' : 's'} mapped to tokens.\n`
-    )
-  }
+function blindedResponse(blindedData: unknown) {
   return {
     content: [
       {
         type: 'text' as const,
-        text: blindedJson,
+        text: JSON.stringify(blindedData, null, 2),
       },
     ],
   }
@@ -72,7 +60,6 @@ export function registerReportingTools(
   client: CanvasClient,
   configManager: ConfigManager,
   secureStore: SecureStore,
-  sidecarManager: SidecarManager,
 ): void {
   // ── get_module_summary ──────────────────────────────────────────────────────
 
@@ -312,7 +299,7 @@ export function registerReportingTools(
           sort_by: sortBy,
           student_count: blindedStudents.length,
           students: blindedStudents,
-        }, secureStore, sidecarManager)
+        })
       }
 
       if (args.scope === 'assignment') {
@@ -398,7 +385,7 @@ export function registerReportingTools(
           assignment: assignmentInfo,
           submissions: blindedRows,
           summary,
-        }, secureStore, sidecarManager)
+        })
       }
 
       if (args.scope === 'student') {
@@ -474,7 +461,7 @@ export function registerReportingTools(
             total_ungraded,
             total_graded,
           },
-        }, secureStore, sidecarManager)
+        })
       }
 
       throw new Error(`Unsupported scope: ${(args as any).scope}`)
@@ -599,7 +586,7 @@ export function registerReportingTools(
           as_of: new Date().toISOString(),
           total_missing_submissions: missing.length,
           students: blindedStudents,
-        }, secureStore, sidecarManager)
+        })
       }
 
       if (args.type === 'late') {
@@ -682,7 +669,7 @@ export function registerReportingTools(
           as_of: new Date().toISOString(),
           total_late_submissions: lateSubmissions.length,
           students: blindedStudents,
-        }, secureStore, sidecarManager)
+        })
       }
 
       throw new Error(`Unsupported type: ${(args as any).type}`)

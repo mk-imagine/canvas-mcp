@@ -10,7 +10,7 @@ The test suite covers both `packages/core` (shared library) and `packages/teache
 
 ### Issues Addressed
 
-1. **`[x]` `packages/core` had no tests** — added `packages/core/tests/unit/` covering config, templates, attendance matching, CSV parsing, Levenshtein, context tools, and submissions (10 test files). `SecureStore` and `SidecarManager` do not yet have dedicated tests.
+1. **`[x]` `packages/core` had no tests** — added `packages/core/tests/unit/` covering config, templates, attendance matching, CSV parsing, Levenshtein, context tools, and submissions (10 test files). `SecureStore` does not yet have dedicated tests.
 2. **`[x]` Integration tests lived at the repo root** — moved `tests/integration/` into `packages/teacher/tests/integration/` and consolidated vitest configs.
 3. **`[x]` `context.test.ts` tested a core-package function** but lived in teacher's unit tree — moved to `packages/core/tests/unit/tools/`.
 4. **`[x]` `connectivity.test.ts` was a one-off environment check** with a misleading name — renamed to `environment.test.ts`.
@@ -154,4 +154,3 @@ Tests run **sequentially** (`fileParallelism: false`) because they share Canvas 
 ## 6. Remaining Test Gaps
 
 - **`SecureStore`** — AES-256-GCM encryption, token issuance, counter stability, zeroing on destroy. No HTTP calls; testable with pure unit tests.
-- **`SidecarManager`** — Atomic file writes, skip-if-unchanged, purge, `enabled=false` short-circuit. Testable with `tmpdir()`.

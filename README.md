@@ -22,8 +22,7 @@ A teacher-facing [Model Context Protocol (MCP)](https://modelcontextprotocol.io)
 - [Configuration reference](#configuration-reference)
 - [Platform-Specific Setup](#platform-specific-setup)
   - [Claude Desktop](#claude-desktop)
-  - [Claude Code](#claude-code-anthropics-claude-cli)
-  - [Gemini CLI](#gemini-cli-googles-gemini-cli)
+  - [Claude Code](#claude-code-the-claude-cli)
   - [Codex CLI](#codex-cli-openais-codex-cli)
 - [Tools](#tools)
 - [Privacy / FERPA](#privacy--ferpa)
@@ -55,7 +54,7 @@ Connect this server to an AI assistant (like Claude Desktop) and ask it to:
 - Git ([git-scm.com](https://git-scm.com))
 - A Canvas LMS account with teacher-level access to at least one course
 - A Canvas API token (Profile → Settings → New Access Token)
-- An MCP-compatible AI assistant: [Claude Code](https://code.claude.com), [Gemini CLI](https://geminicli.com/), [Codex (ChatGPT)](https://openai.com/codex/), [Claude Desktop](https://claude.com/download), etc.
+- An MCP-compatible AI assistant: [Claude Code](https://code.claude.com), [Codex (ChatGPT)](https://openai.com/codex/), [Claude Desktop](https://claude.com/download), etc.
 
 ## Step-by-step setup (first time)
 
@@ -160,7 +159,6 @@ The server works with any MCP-compatible AI client. Choose your preferred assist
 
 - **[Claude Desktop](#claude-desktop)** (macOS)
 - **[Claude Code](#claude-code-the-claude-cli)** (CLI)
-- **[Gemini CLI](#gemini-cli-googles-gemini-cli)** (CLI)
 - **[Codex CLI](#codex-cli-openais-codex-cli)** (CLI)
 
 ### 8. Start using it
@@ -192,31 +190,6 @@ If you use a custom location, replace `~/.config/mcp/canvas-mcp` with your chose
 ## Platform-Specific Setup
 
 The `~/.config/mcp/canvas-mcp/config.json` file created in step 6 is shared across all clients — you only configure it once.
-
-**NOTE:** Gemini-CLI is the preferred client at this point because it is one of the only clients out there which allows for seamless PII blinding to the LLM and unblinding to the console window.  If there are other clients that support this feature, I am not aware of them.
-
-<details>
-<summary><a id="gemini-cli-googles-gemini-cli"></a>Gemini CLI (Google's <code>gemini</code> CLI)</summary>
-
-Edit `~/.gemini/settings.json` (create it if it doesn't exist):
-
-```json
-{
-  "mcpServers": {
-    "canvas-mcp": {
-      "command": "node",
-      "args": ["--secure-heap=65536", "/path/to/canvas-mcp/packages/teacher/dist/index.js"]
-    }
-  }
-}
-```
-
-If you have other servers already configured, add the `"canvas-mcp"` entry inside the existing `"mcpServers"` object. Restart Gemini CLI after saving.
-
-To limit the server to a single project instead of all sessions, place the same JSON in `.gemini/settings.json` inside that project's folder.
-
-**Hooks (PII blinding):** To enable automatic student-name blinding in Gemini CLI — so real names never reach the model — set up the canvas-mcp hooks. See [clients/gemini/docs/SETUP.md](clients/gemini/docs/SETUP.md) for step-by-step instructions. **Note:** A local patch to Gemini CLI is currently required for the hooks to work correctly with student-specific queries — the setup guide covers this.
-</details>
 
 <details>
 <summary><a id="claude-desktop"></a>Claude Desktop</summary>
@@ -461,19 +434,6 @@ npm run build   # compiles packages/core and packages/teacher → their dist/ fo
 ### Project structure
 
 ```
-clients/
-└── gemini/                       # Gemini CLI hooks for PII blinding (see clients/gemini/docs/SETUP.md)
-    ├── src/
-    │   ├── before_model.ts       # BeforeModel hook — 3-phase fuzzy name matching (case-insensitive, partial, Levenshtein)
-    │   ├── after_model.ts        # AfterModel hook — unblinds tokens in model response
-    │   └── after_tool.ts         # AfterTool hook — progress indicator for canvas-mcp tool calls
-    ├── docs/
-    │   ├── SETUP.md              # Step-by-step hook installation guide
-    │   ├── HOOK_REFERENCE.md     # Hook API reference & behavioral findings
-    │   ├── FUZZY_MATCHING_REQUIREMENTS.md  # 3-phase fuzzy matching specification
-    │   └── TESTING.md            # Hook testing strategy
-    └── patches/
-        └── gemini-cli-hookTranslator.patch.md  # Required local patch for Gemini CLI (see SETUP.md Step 2b)
 packages/
 ├── core/                         # @canvas-mcp/core — shared Canvas API layer
 │   ├── src/
@@ -493,8 +453,7 @@ packages/
 │   │   │   ├── schema.ts         # Config types and DEFAULT_CONFIG
 │   │   │   └── manager.ts        # Read/write ~/.config/mcp/canvas-mcp/config.json
 │   │   ├── security/
-│   │   │   ├── secure-store.ts   # AES-256-GCM in-memory PII store (session tokens, mlock)
-│   │   │   └── sidecar-manager.ts# Writes/deletes the PII sidecar file for Gemini CLI hooks
+│   │   │   └── secure-store.ts   # AES-256-GCM in-memory PII store (session tokens, mlock)
 │   │   ├── attendance/
 │   │   │   ├── zoom-csv-parser.ts# Parse Zoom participant CSV (column filtering, pronoun/host stripping)
 │   │   │   ├── name-matcher.ts   # 4-step name matching pipeline (map → exact → fuzzy → unmatched)
@@ -502,7 +461,7 @@ packages/
 │   │   │   ├── review-file.ts    # Writes ambiguous/unmatched entries for human review
 │   │   │   └── types.ts          # ZoomParticipant, RosterEntry, MatchResult, ReviewEntry
 │   │   ├── matching/
-│   │   │   └── levenshtein.ts    # Levenshtein edit distance (shared by attendance + Gemini hooks)
+│   │   │   └── levenshtein.ts    # Levenshtein edit distance (used by attendance name matching)
 │   │   ├── templates/
 │   │   │   ├── index.ts          # Re-exports from service.ts
 │   │   │   ├── service.ts        # TemplateService — manifest parsing, Handlebars rendering

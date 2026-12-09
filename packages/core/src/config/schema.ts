@@ -16,7 +16,6 @@ export interface CanvasTeacherConfig {
   }
   privacy: {
     blindingEnabled: boolean
-    sidecarPath: string
   }
   smartSearch: {
     distanceThreshold: number
@@ -47,7 +46,6 @@ export const DEFAULT_CONFIG: CanvasTeacherConfig = {
   },
   privacy: {
     blindingEnabled: false,
-    sidecarPath: '~/.cache/canvas-mcp/pii_session.json',
   },
   smartSearch: {
     distanceThreshold: 0.5,

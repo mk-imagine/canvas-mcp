@@ -9,7 +9,7 @@ Add a Zoom attendance import capability to canvas-mcp that allows a teacher to p
 ### Existing Infrastructure
 
 - **canvas-mcp** is an npm workspaces monorepo: `packages/core` (shared library) and `packages/teacher` (MCP server entry point).
-- **NameIndex** (`packages/core/src/matching/`) provides Levenshtein-based fuzzy matching with three phases: exact case-insensitive, partial-name, and fuzzy. This was built for the Gemini CLI sidecar but the core matching logic is reusable.
+- **Levenshtein** (`packages/core/src/matching/`) provides a hand-rolled edit-distance function reused for fuzzy name matching.
 - **SecureStore** (`packages/core/src/security/secure-store.ts`) tokenizes Canvas user IDs to `[STUDENT_NNN]` tokens. Real names are encrypted in-memory with AES-256-GCM per-session key.
 - **Tool registration pattern**: `register*Tools(server, client, configManager)` functions that register MCP tools with Zod input schemas.
 - **ConfigManager** reads/writes `~/.config/mcp/canvas-mcp/config.json` with deep-merge against defaults.

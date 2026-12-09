@@ -2,7 +2,7 @@ import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { ConfigManager, CanvasClient, SecureStore, SidecarManager, RosterStore, migrateZoomNameMap, registerContextTools, fetchStudentEnrollments, TemplateService, seedDefaultTemplates } from '@canvas-mcp/core'
+import { ConfigManager, CanvasClient, SecureStore, RosterStore, migrateZoomNameMap, registerContextTools, TemplateService, seedDefaultTemplates } from '@canvas-mcp/core'
 import { registerReportingTools } from './tools/reporting.js'
 import { registerContentTools } from './tools/content.js'
 import { registerModuleTools } from './tools/modules.js'
@@ -12,10 +12,8 @@ import { registerAttendanceTools } from './tools/attendance.js'
 
 // Module-scope so cleanup is reachable from the top-level .catch()
 let secureStore: SecureStore | undefined
-let sidecarManager: SidecarManager | undefined
 
 function cleanup(exitCode = 0): never {
-  sidecarManager?.purge()
   secureStore?.destroy()
   process.exit(exitCode)
 }
@@ -34,8 +32,6 @@ async function main() {
   const templatesDir = join(configDir, 'templates')
   seedDefaultTemplates(templatesDir)
   const templateService = new TemplateService(templatesDir)
-
-  sidecarManager = new SidecarManager(config.privacy.sidecarPath, config.privacy.blindingEnabled)
 
   // Create RosterStore and preload tokens.
   // Encryption-at-rest is currently disabled — FERPA protection relies on 0600 file perms.
@@ -74,30 +70,6 @@ async function main() {
 
   const { activeCourseId, courseCache } = config.program
 
-  // 3.2 — Server-start roster pre-fetch
-  // Fire-and-forget: populate SecureStore before any tool call to eliminate
-  // the first-message blindspot (PII_ARCHITECTURE.md §5.2).
-  if (config.privacy.blindingEnabled && activeCourseId !== null) {
-    void (async () => {
-      try {
-        const enrollments = await fetchStudentEnrollments(client, activeCourseId)
-        for (const enrollment of enrollments) {
-          secureStore.tokenize(enrollment.user_id, enrollment.user.name)
-        }
-        const synced = sidecarManager.sync(secureStore)
-        if (synced) {
-          process.stderr.write(
-            `[canvas-mcp] Pre-fetched ${enrollments.length} students into SecureStore.\n`
-          )
-        }
-      } catch (err) {
-        process.stderr.write(
-          `[canvas-mcp] Roster pre-fetch failed (non-fatal): ${(err as Error).message}\n`
-        )
-      }
-    })()
-  }
-
   let instructions: string
   if (activeCourseId !== null) {
     const cached = courseCache[String(activeCourseId)]
@@ -110,9 +82,9 @@ async function main() {
       `Do NOT call set_active_course unless the user explicitly asks to switch to a different course.`,
       `All course-specific tools default to this course when no course_id argument is provided.`,
       `IMPORTANT — student privacy blinding: get_grades and get_submission_status return student names as [STUDENT_NNN] tokens instead of real names (FERPA compliance).`,
-      `This is intentional. Do NOT call these tools again trying to obtain real names — the token-to-name mapping is handled automatically by the client after you respond.`,
+      `This is intentional. Do NOT call these tools again trying to obtain real names.`,
       `When answering questions about students, reference them by their [STUDENT_NNN] token and include the relevant numeric data (scores, counts).`,
-      `The user will see real names in your response — you do not need to resolve or explain the tokens.`,
+      `The user sees the same tokens. If they need to know who a token refers to, they can look it up with student_pii(action='resolve').`,
     ].join(' ')
   } else {
     instructions = `No active course is set. Call set_active_course before using any course-specific tools.`
@@ -120,12 +92,12 @@ async function main() {
 
   const server = new McpServer({ name: 'canvas-mcp', version: '0.1.0' }, { instructions })
   registerContextTools(server, client, configManager, rosterStore, secureStore)
-  registerReportingTools(server, client, configManager, secureStore, sidecarManager)
+  registerReportingTools(server, client, configManager, secureStore)
   registerContentTools(server, client, configManager)
   registerModuleTools(server, client, configManager, templateService)
   registerResetTools(server, client, configManager)
   registerFindTools(server, client, configManager, templateService)
-  registerAttendanceTools(server, client, configManager, secureStore, sidecarManager, rosterStore)
+  registerAttendanceTools(server, client, configManager, secureStore, rosterStore)
   await server.connect(new StdioServerTransport())
 }
 

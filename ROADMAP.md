@@ -14,7 +14,7 @@ Four discrete issues, each independently actionable:
 
 | # | Status | Issue |
 |---|--------|-------|
-| 1.1 | `[x]` | `packages/core` has no unit tests — add `packages/core/tests/unit/` covering `ConfigManager`, `renderTemplate`, attendance matching, CSV parsing, Levenshtein, and context tools (10 test files, 81 tests). `SecureStore` and `SidecarManager` do not yet have dedicated tests. |
+| 1.1 | `[x]` | `packages/core` has no unit tests — add `packages/core/tests/unit/` covering `ConfigManager`, `renderTemplate`, attendance matching, CSV parsing, Levenshtein, and context tools (10 test files, 81 tests). `SecureStore` does not yet have dedicated tests. |
 | 1.2 | `[x]` | Integration tests live at the repo root — move `tests/integration/` into `packages/teacher/tests/integration/` and consolidate vitest configs |
 | 1.3 | `[x]` | `context.test.ts` tests a core-package function but lives in teacher's unit tree — move to `packages/core/tests/unit/tools/` |
 | 1.4 | `[x]` | `connectivity.test.ts` is a one-off environment check with a misleading name — rename to `environment.test.ts` |
@@ -40,68 +40,31 @@ Move program-specific scaffolding out of source code and into a user-editable te
 
 ## 3. PII / Privacy Improvements
 
-> Context and tradeoffs: [docs/PII_ARCHITECTURE.md §5–6](docs/PII_ARCHITECTURE.md)
+> Context and tradeoffs: [docs/PII_ARCHITECTURE.md](docs/PII_ARCHITECTURE.md)
 
-### 3.1 Eliminate the Disk Sidecar — Volatile Memory Only
+### 3.1 Eliminate the Disk Sidecar
 
-**Status:** `[ ]` *(privacy-beyond-compliance exercise)*
+**Status:** `[x]` *(resolved by removal)*
 
-**Compliance note:** FERPA requires that PII not be disclosed to third parties (the AI provider) — a requirement the current system already fully satisfies. FERPA imposes no requirements on local storage. The `0600` sidecar is FERPA-sufficient in practice. This item is a **privacy-beyond-compliance** engineering exercise: eliminating plaintext PII from disk entirely, going further than any regulatory mandate requires. It is a good candidate for a technical projects abstract.
-
-**Goal:** Remove all PII from disk entirely. Currently `SidecarManager` writes a plaintext `pii_session.json` sidecar so that Gemini CLI hooks (separate processes) can read the token→name mapping. Even with `0600` permissions and an atomic write, this is plaintext PII on the filesystem — readable by backup tools, cloud sync, or forensic disk analysis.
-
-**Why inter-process communication is required:** Gemini CLI hooks (`before_model`, `after_model`) are spawned fresh as short-lived subprocesses on every turn — they share no memory with the MCP server process and hold no state between turns. Any solution must allow an unrelated subprocess to retrieve the live mapping on demand. This rules out passing the encrypted structure in-band through the MCP protocol: `before_model` and `after_model` don't receive tool results, only LLM message turns, so they have no access to anything embedded in a tool response content block.
-
-**Preferred approach — Unix domain socket:**
-
-The MCP server creates a Unix domain socket at a stable path (e.g. `~/.cache/canvas-mcp/pii.sock`) at startup. A single request/response protocol over that socket allows hooks to fetch the live token→name mapping on demand. No TCP stack, no port numbers, no firewall surface. The socket *file* in the filesystem is a kernel IPC descriptor — it contains no data and no PII. Data flows kernel-to-kernel in memory. The socket file is removed on process exit via the same `SIGINT`/`SIGTERM`/`SIGHUP`/`uncaughtException` handlers already used by `SidecarManager.purge()`.
-
-Hooks authenticate with a per-session bearer token (a random UUID written to a tiny non-PII coordination file `~/.cache/canvas-mcp/session.json` containing only `{ "socketPath": "...", "token": "uuid" }`). No PII ever touches disk.
-
-**Alternative considered — loopback HTTP (`127.0.0.1:<port>`):** Functionally equivalent but rejected as the preferred approach — requires binding a TCP port (risk of port conflicts, potential macOS firewall prompts) and involves the full TCP stack when a Unix socket is simpler and more appropriate for local IPC.
-
-**Tradeoffs vs. current sidecar:**
-- Pro: No PII ever written to disk under any circumstances
-- Pro: Mapping is always live/current — no sync lag between tool calls
-- Pro: Resolves the concurrent-instance clobbering issue (§5.4) — each instance has its own socket path
-- Pro: No TCP port binding or firewall surface
-- Con: Real engineering work — timeout handling, graceful no-op fallback when server is unavailable, updates to all three hooks
-- Con: Overkill relative to actual compliance requirements
-
-**Implementation:** `SidecarManager` is replaced by a `PiiServer` class. `SecureStore` is unchanged.
+`SidecarManager` and its plaintext `pii_session.json` file existed only so Gemini CLI hooks could read the token→name mapping. Both were removed along with Gemini CLI support, so the planned Unix-socket replacement is no longer needed. The session token map now lives only in memory.
 
 ### 3.2 Server-Start Roster Pre-Fetch
 
-**Status:** `[x]`
+**Status:** Removed
 
-On startup (when `blindingEnabled` is true), silently fetch the course enrollment list to populate `SecureStore` before any tool call. Eliminates the first-message blindspot (§5.2) where a user typing a student name before any Canvas tool runs sends that name to the LLM unblinded.
+The startup enrollment fetch existed to write the sidecar before the first message, closing a first-message blindspot in the Gemini CLI `before_model` hook. It was removed along with the hook. `RosterStore` still preloads known students into `SecureStore` at startup.
 
 ### 3.3 Fuzzy Name Matching in `before_model` Hook
 
-**Status:** `[x]`
+**Status:** Removed
 
-> Full specification: [clients/gemini/docs/FUZZY_MATCHING_REQUIREMENTS.md](clients/gemini/docs/FUZZY_MATCHING_REQUIREMENTS.md)
+The three-phase fuzzy matching pipeline ran inside the Gemini CLI `before_model` hook and was removed with it. The hand-rolled Levenshtein function remains in `packages/core/src/matching/` for attendance name matching.
 
-The `before_model` hook previously used exact `replaceAll` matching, which failed on wrong casing, typos, and partial names — allowing real student names to leak through to the model unblinded. Replaced with a three-phase fuzzy matching pipeline:
-
-| # | Status | Task |
-|---|--------|------|
-| 3.3.1 | `[x]` | Hand-rolled Levenshtein distance function (no external deps) |
-| 3.3.2 | `[x]` | `NameIndex` builder and Phase 1 case-insensitive full-name matching |
-| 3.3.3 | `[x]` | Phase 2 partial-name matching with ambiguous expansion |
-| 3.3.4 | `[x]` | Phase 3 Levenshtein fuzzy matching (full-name sliding window + single-part) and integration into `main()` |
-
-### 3.4 Sidecar Purge on Fatal Startup Errors
+### 3.4 Cleanup on Fatal Startup Errors
 
 **Status:** `[x]`
 
-`SecureStore` and `SidecarManager` were moved to module scope so the `cleanup()` function is reachable from the top-level `.catch()` handler, not just from signal handlers registered inside `main()`. Ensures the PII sidecar file is always deleted regardless of how the process exits.
-
-### 3.5 AfterTool Unblinded System Message
-
-**Status:** `[ ]` *(someday)*
-
-The `systemMessage` from `after_tool.ts` is user-terminal-only and never reaches `before_model`, so it is safe to include real student names (e.g., `"Fetched grades for Jane Smith, John Doe, ..."`). Currently uses count-only messages for simplicity.
+`SecureStore` was moved to module scope so the `cleanup()` function is reachable from the top-level `.catch()` handler, not just from signal handlers registered inside `main()`. Ensures the in-memory session key is zeroed regardless of how the process exits.
 
 ---
 

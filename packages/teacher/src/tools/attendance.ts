@@ -12,7 +12,6 @@ import {
   matchAttendance,
   writeReviewFile,
   SecureStore,
-  SidecarManager,
   RosterStore,
   ConflictStore,
   type MatchResult,
@@ -51,19 +50,12 @@ function toolError(message: string) {
  * Builds a single-block blinded response — plain text JSON with tokens only.
  * See reporting.ts for full rationale on why audience annotations are omitted.
  */
-function blindedResponse(blindedData: unknown, store: SecureStore, sidecarManager?: SidecarManager) {
-  const blindedJson = JSON.stringify(blindedData, null, 2)
-  if (sidecarManager?.sync(store)) {
-    const n = store.listTokens().length
-    process.stderr.write(
-      `[canvas-mcp] PII sidecar updated — ${n} student${n === 1 ? '' : 's'} mapped to tokens.\n`
-    )
-  }
+function blindedResponse(blindedData: unknown) {
   return {
     content: [
       {
         type: 'text' as const,
-        text: blindedJson,
+        text: JSON.stringify(blindedData, null, 2),
       },
     ],
   }
@@ -76,7 +68,6 @@ export function registerAttendanceTools(
   client: CanvasClient,
   configManager: ConfigManager,
   secureStore: SecureStore,
-  sidecarManager: SidecarManager,
   rosterStore: RosterStore,
 ): void {
   server.registerTool(
@@ -260,7 +251,7 @@ export function registerAttendanceTools(
           responseData.review_file = reviewFilePath
         }
 
-        return blindedResponse(responseData, secureStore, sidecarManager)
+        return blindedResponse(responseData)
       }
 
       if (args.action === 'submit') {
@@ -282,17 +273,13 @@ export function registerAttendanceTools(
             return { student: token, points, status: 'would_post' as const }
           })
 
-          return blindedResponse(
-            {
-              dry_run: true,
-              course_id: courseId,
-              assignment_id: assignmentId,
-              points,
-              grades_preview: gradesPreview,
-            },
-            secureStore,
-            sidecarManager,
-          )
+          return blindedResponse({
+            dry_run: true,
+            course_id: courseId,
+            assignment_id: assignmentId,
+            points,
+            grades_preview: gradesPreview,
+          })
         }
 
         // Live submission — post grades for each matched student
@@ -316,19 +303,15 @@ export function registerAttendanceTools(
         // Clear parse state after (non-dry-run) submission
         parseStateByServer.delete(server)
 
-        return blindedResponse(
-          {
-            course_id: courseId,
-            assignment_id: assignmentId,
-            points,
-            grades_posted: posted,
-            grades_attempted: matchResult.matched.length,
-            results,
-            errors,
-          },
-          secureStore,
-          sidecarManager,
-        )
+        return blindedResponse({
+          course_id: courseId,
+          assignment_id: assignmentId,
+          points,
+          grades_posted: posted,
+          grades_attempted: matchResult.matched.length,
+          results,
+          errors,
+        })
       }
 
       throw new Error(`Unsupported action: ${(args as any).action}`)
